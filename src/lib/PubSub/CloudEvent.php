@@ -222,7 +222,9 @@ class CloudEvent implements IDeserialize
             $json['subject'] = $this->subject;
         }
         if (isset($this->time)) {
-            $json['time'] = $this->time->format(DATE_RFC3339).'Z';
+            // DATE_RFC3339 (Y-m-d\TH:i:sP) already emits the numeric UTC offset; RFC 3339 allows either
+            // that offset or a trailing "Z", never both.
+            $json['time'] = $this->time->format(DATE_RFC3339);
         }
         if (isset($this->data)) {
             $json['data'] = $this->data;

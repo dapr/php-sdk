@@ -88,7 +88,7 @@ class PublishTest extends DaprTests
                 'type' => 'type',
                 'datacontenttype' => 'application/json',
                 'subject' => 'subject',
-                'time' => '2020-12-12T20:47:00+00:00Z',
+                'time' => '2020-12-12T20:47:00+00:00',
                 'data' => [
                     'my' => 'event',
                 ],
@@ -102,9 +102,52 @@ class PublishTest extends DaprTests
         $this->assertRequestQueryString('', $request);
         $this->assertRequestHasHeaders(['Content-Type' => 'application/cloudevents+json'], $request);
         $this->assertRequestBody(
-            '{"id":"id","source":"source","specversion":"1.0","type":"type","datacontenttype":"application\/json","subject":"subject","time":"2020-12-12T20:47:00+00:00Z","data":{"my":"event"}}',
+            '{"id":"id","source":"source","specversion":"1.0","type":"type","datacontenttype":"application\/json","subject":"subject","time":"2020-12-12T20:47:00+00:00","data":{"my":"event"}}',
             $request
         );
+    }
+
+    /**
+     * The serialized time must be valid RFC 3339: a numeric UTC offset or a trailing "Z", never both.
+     */
+    public function testCloudEventTimeIsValidRfc3339()
+    {
+        $times = [
+            '2018-04-05T17:31:00+00:00' => '2018-04-05T17:31:00+00:00',
+            '2018-04-05T18:31:00+01:00' => '2018-04-05T18:31:00+01:00',
+            '2018-04-05T12:31:00-05:00' => '2018-04-05T12:31:00-05:00',
+            '2018-04-05T17:31:00Z'      => '2018-04-05T17:31:00+00:00',
+        ];
+
+        foreach ($times as $input => $expected) {
+            $event = new CloudEvent();
+            $event->type = 'type';
+            $event->id = 'id';
+            $event->source = 'source';
+            $event->time = new DateTime($input);
+
+            $time = $event->to_array()['time'];
+            $this->assertSame($expected, $time, "for input $input");
+            $this->assertStringEndsNotWith('Z', $time);
+
+            // a strict RFC 3339 parser must accept it and round-trip to the same instant
+            $parsed = DateTime::createFromFormat(DATE_RFC3339, $time);
+            $this->assertInstanceOf(DateTime::class, $parsed, "for input $input");
+            $this->assertSame($event->time->getTimestamp(), $parsed->getTimestamp(), "for input $input");
+        }
+    }
+
+    /**
+     * An event without a time must not serialize one.
+     */
+    public function testCloudEventWithoutTime()
+    {
+        $event = new CloudEvent();
+        $event->type = 'type';
+        $event->id = 'id';
+        $event->source = 'source';
+
+        $this->assertArrayNotHasKey('time', $event->to_array());
     }
 
     /**
