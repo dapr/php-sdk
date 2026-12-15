@@ -290,5 +290,45 @@ class StateTest extends DaprTests
         $request = $stack->history[0]['request'];
         $this->assertRequestUri('/v1.0/state/store/key1', $request);
         $this->assertRequestMethod('DELETE', $request);
+        $this->assertRequestQueryString('consistency=eventual&concurrency=first-write', $request);
+    }
+
+    public function testDeleteStateWithMetadata()
+    {
+        $stack = $this->get_http_client_stack(
+            [
+                new Response(204),
+                new Response(204)
+            ]
+        );
+        $client = $this->get_new_client_with_http($stack->client);
+        $state_manager = new StateManager($client);
+        $state_manager->delete_keys('store', ['key1'], ['test' => 'meta']);
+
+        $request = $stack->history[0]['request'];
+        $this->assertRequestUri('/v1.0/state/store/key1', $request);
+        $this->assertRequestMethod('DELETE', $request);
+        $this->assertRequestQueryString(
+            'consistency=eventual&concurrency=first-write&metadata.test=meta',
+            $request
+        );
+
+        $this->assertTrue(
+            $client->tryDeleteState(
+                'store',
+                'key2',
+                '123',
+                new StrongLastWrite(),
+                ['test' => 'meta', 'other' => 'value']
+            )
+        );
+        $request = $stack->history[1]['request'];
+        $this->assertRequestUri('/v1.0/state/store/key2', $request);
+        $this->assertRequestMethod('DELETE', $request);
+        $this->assertRequestQueryString(
+            'consistency=strong&concurrency=last-write&metadata.test=meta&metadata.other=value',
+            $request
+        );
+        $this->assertRequestHasHeaders(['If-Match' => '123'], $request);
     }
 }

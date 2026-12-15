@@ -244,15 +244,20 @@ trait HttpStateTrait
         $consistency ??= new EventualFirstWrite();
         $storeName = rawurlencode($storeName);
         $key = rawurlencode($key);
+        $query = empty($consistency) ? [] : [
+            'consistency' => $consistency->get_consistency(),
+            'concurrency' => $consistency->get_concurrency(),
+        ];
+        $query = array_merge(
+            $query,
+            ...array_map(fn($key, $value) => ["metadata.$key" => $value], array_keys($metadata), $metadata)
+        );
         return $this->handlePromise(
             $this->httpClient->deleteAsync(
                 "/v1.0/state/$storeName/$key",
                 array_merge(
                     [
-                        'query' => empty($consistency) ? [] : [
-                            'consistency' => $consistency->get_consistency(),
-                            'concurrency' => $consistency->get_concurrency(),
-                        ],
+                        'query' => $query,
                     ],
                     empty($etag) ? [] : [
                         'headers' => [
