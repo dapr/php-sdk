@@ -44,7 +44,7 @@ trait HttpActorTrait
         mixed $parameter = null,
         string $as = 'array'
     ): PromiseInterface {
-        $uri = "/v1.0/actors/{$actor->get_actor_type()}/{$actor->get_actor_id()}/method/$method";
+        $uri = $this->getActorUri($actor, 'method', $method);
         $options = ['body' => $this->serializer->as_json($parameter)];
         $request = match ($httpMethod) {
             'GET' => $this->httpClient->getAsync($uri),
@@ -76,7 +76,7 @@ trait HttpActorTrait
         $options = ['body' => $this->serializer->as_json($transaction->get_transaction())];
         return $this->handlePromise(
             $this->httpClient->postAsync(
-                "/v1.0/actors/{$actor->get_actor_type()}/{$actor->get_actor_id()}/state",
+                $this->getActorUri($actor, 'state'),
                 $options
             ),
             fn(ResponseInterface $response) => $response->getStatusCode() === 204
@@ -91,7 +91,7 @@ trait HttpActorTrait
     public function getActorStateAsync(IActorReference $actor, string $key, string $as = 'array'): PromiseInterface
     {
         return $this->handlePromise(
-            $this->httpClient->getAsync("/v1.0/actors/{$actor->get_actor_type()}/{$actor->get_actor_id()}/state/$key"),
+            $this->httpClient->getAsync($this->getActorUri($actor, 'state', $key)),
             fn(ResponseInterface $response) => match ($response->getStatusCode()) {
                 KeyResponse::SUCCESS => $this->deserializer->from_json($as, $response->getBody()->getContents()),
                 KeyResponse::KEY_NOT_FOUND => throw new KeyNotFound(),
@@ -112,7 +112,7 @@ trait HttpActorTrait
     ): PromiseInterface {
         return $this->handlePromise(
             $this->httpClient->postAsync(
-                "/v1.0/actors/{$actor->get_actor_type()}/{$actor->get_actor_id()}/reminders/{$reminder->name}",
+                $this->getActorUri($actor, 'reminders', $reminder->name),
                 [
                     'body' => $this->serializer->as_json($reminder)
                 ]
@@ -130,7 +130,7 @@ trait HttpActorTrait
     {
         return $this->handlePromise(
             $this->httpClient->getAsync(
-                "/v1.0/actors/{$actor->get_actor_type()}/{$actor->get_actor_id()}/reminders/$name"
+                $this->getActorUri($actor, 'reminders', $name)
             ),
             fn(ResponseInterface $response) => $response->getStatusCode() === 200 ? $this->deserializer->from_json(
                 Reminder::class,
@@ -156,7 +156,7 @@ trait HttpActorTrait
     {
         return $this->handlePromise(
             $this->httpClient->deleteAsync(
-                "/v1.0/actors/{$actor->get_actor_type()}/{$actor->get_actor_id()}/reminders/$name"
+                $this->getActorUri($actor, 'reminders', $name)
             ),
             fn(ResponseInterface $response) => $response->getStatusCode() === 204
         );
@@ -175,7 +175,7 @@ trait HttpActorTrait
     ): PromiseInterface {
         return $this->handlePromise(
             $this->httpClient->postAsync(
-                "/v1.0/actors/{$actor->get_actor_type()}/{$actor->get_actor_id()}/timers/{$timer->name}",
+                $this->getActorUri($actor, 'timers', $timer->name),
                 [
                     'body' => $this->serializer->as_json($timer)
                 ]
@@ -193,9 +193,30 @@ trait HttpActorTrait
     {
         return $this->handlePromise(
             $this->httpClient->deleteAsync(
-                "/v1.0/actors/{$actor->get_actor_type()}/{$actor->get_actor_id()}/timers/$name"
+                $this->getActorUri($actor, 'timers', $name)
             ),
             fn(ResponseInterface $response) => $response->getStatusCode() === 204
         );
+    }
+
+    /**
+     * Builds the path of an actor API call, percent-encoding every segment.
+     *
+     * Each segment is a single path component, so it is encoded on its own (RFC 3986): a value
+     * containing a slash must not be able to add path segments of its own.
+     *
+     * @param IActorReference $actor The actor to address
+     * @param string ...$segments The segments that follow the actor id
+     *
+     * @return string The path, relative to the Dapr base URI
+     */
+    private function getActorUri(IActorReference $actor, string ...$segments): string
+    {
+        $path = '/v1.0/actors/' . rawurlencode($actor->get_actor_type()) . '/' . rawurlencode($actor->get_actor_id());
+        foreach ($segments as $segment) {
+            $path .= '/' . rawurlencode($segment);
+        }
+
+        return $path;
     }
 }
